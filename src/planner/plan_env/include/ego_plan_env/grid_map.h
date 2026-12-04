@@ -86,6 +86,7 @@ struct MappingParameters
   int local_map_margin_;
 
   /* visualization and computation time display */
+  double min_z_, max_z_; // limits of the flight height, only used with a point cloud
   double visualization_truncate_height_, virtual_ceil_height_, ground_height_, virtual_ceil_yp_, virtual_ceil_yn_;
   bool show_occ_time_;
 

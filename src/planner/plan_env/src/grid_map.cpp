@@ -38,6 +38,8 @@ void GridMap::initMap(rclcpp::Node::SharedPtr node)
   node_->declare_parameter("grid_map/visualization_truncate_height", -0.1);
   node_->declare_parameter("grid_map/virtual_ceil_height", -0.1);
   node_->declare_parameter("grid_map/virtual_ceil_yp", -0.1);
+  mp_.min_z_ = node_->declare_parameter("grid_map/min_z", -1000.0);
+  mp_.max_z_ = node_->declare_parameter("grid_map/max_z", 1000.0);
   node_->declare_parameter("grid_map/virtual_ceil_yn", -0.1);
   node_->declare_parameter("grid_map/show_occ_time", false);
   node_->declare_parameter("grid_map/pose_type", 1);
@@ -913,6 +915,16 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstPtr &img)
       for (int x = 0; x < mp_.map_voxel_num_(0); ++x)
         for (int y = 0; y < mp_.map_voxel_num_(1); ++y)
           md_.occupancy_buffer_inflate_[toAddress(x, y, ceil_id)] = 1;
+  }
+
+  // everything outside the allowed flight height is occupied
+  for (int z = 0; z < mp_.map_voxel_num_(2); ++z)
+  {
+    const double height = mp_.map_origin_(2) + (z + 0.5) * mp_.resolution_;
+    if (height < mp_.min_z_ || height > mp_.max_z_)
+      for (int x = 0; x < mp_.map_voxel_num_(0); ++x)
+        for (int y = 0; y < mp_.map_voxel_num_(1); ++y)
+          md_.occupancy_buffer_inflate_[toAddress(x, y, z)] = 1;
   }
 
   md_.has_cloud_ = true;
