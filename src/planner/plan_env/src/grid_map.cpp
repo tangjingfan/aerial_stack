@@ -1,4 +1,4 @@
-#include "plan_env/grid_map.h"
+#include "ego_plan_env/grid_map.h"
 
 // #define current_img_ md_.depth_image_[image_cnt_ & 1]
 // #define last_img_ md_.depth_image_[!(image_cnt_ & 1)]
@@ -41,7 +41,11 @@ void GridMap::initMap(rclcpp::Node::SharedPtr node)
   node_->declare_parameter("grid_map/virtual_ceil_yn", -0.1);
   node_->declare_parameter("grid_map/show_occ_time", false);
   node_->declare_parameter("grid_map/pose_type", 1);
-  node_->declare_parameter("grid_map/frame_id", "world");
+  node_->declare_parameter("grid_map/frame_id", "map");
+  mp_.obstacles_inflation_z_ = node_->declare_parameter("grid_map/obstacles_inflation_z", 0.2);
+  mp_.cloud_decay_time_ = node_->declare_parameter("grid_map/cloud_decay_time", 2.0);
+  mp_.cloud_blind_range_ = node_->declare_parameter("grid_map/cloud_blind_range", 1.5);
+  mp_.cloud_min_range_ = node_->declare_parameter("grid_map/cloud_min_range", 0.3);
   node_->declare_parameter("grid_map/local_map_margin", 1);
   node_->declare_parameter("grid_map/ground_height", 1.0);
   node_->declare_parameter("grid_map/odom_depth_timeout", 1.0);
@@ -803,115 +807,115 @@ void GridMap::odomCallback(const nav_msgs::msg::Odometry::SharedPtr odom)
   md_.has_odom_ = true;
 }
 
+void GridMap::slideMap(const Eigen::Vector3d &center)
+{
+  // snap to the voxel grid, so that voxels keep their position in the world
+  for (int i = 0; i < 3; ++i)
+    mp_.map_origin_(i) = floor((center(i) - mp_.map_size_(i) / 2.0) * mp_.resolution_inv_) * mp_.resolution_;
+  mp_.map_min_boundary_ = mp_.map_origin_;
+  mp_.map_max_boundary_ = mp_.map_origin_ + mp_.map_size_;
+}
+
 void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstPtr &img)
 {
+  if (md_.has_first_depth_ || !md_.has_odom_ || !md_.camera_pos_.allFinite())
+    return;
 
   pcl::PointCloud<pcl::PointXYZ> latest_cloud;
   pcl::fromROSMsg(*img, latest_cloud);
-
-  md_.has_cloud_ = true;
-
-  if (!md_.has_odom_)
-  {
-    std::cout << "no odom!" << std::endl;
+  if (latest_cloud.points.empty())
     return;
+
+  /* store the part of the scan around the drone, and forget old scans */
+  const double stamp = rclcpp::Time(img->header.stamp).seconds();
+  if (!md_.recent_scans_.empty() && stamp < md_.recent_scans_.back().first)
+  {
+    md_.recent_scans_.clear(); // time jumped back
+    md_.blind_points_.clear();
+  }
+  std::vector<Eigen::Vector3d> scan;
+  for (const auto &pt : latest_cloud.points)
+  {
+    const Eigen::Vector3d p(pt.x, pt.y, pt.z);
+    const Eigen::Vector3d d = p - md_.camera_pos_;
+    if (p.allFinite() && d.norm() > mp_.cloud_min_range_ &&
+        (d.cwiseAbs().array() < mp_.local_update_range_.array()).all())
+      scan.push_back(p);
+  }
+  md_.recent_scans_.emplace_back(stamp, std::move(scan));
+  // The lidar cannot see obstacles right next to the drone. Keep the old points there,
+  // otherwise the drone forgets the obstacle it is hovering at and flies into it.
+  const auto is_blind = [this](const Eigen::Vector3d &p)
+  { return (p - md_.camera_pos_).norm() < mp_.cloud_blind_range_; };
+  while (stamp - md_.recent_scans_.front().first > mp_.cloud_decay_time_)
+  {
+    for (const auto &p : md_.recent_scans_.front().second)
+      if (is_blind(p))
+      {
+        const Eigen::Vector3i voxel = (p * mp_.resolution_inv_).array().floor().cast<int>();
+        md_.blind_points_[{voxel(0), voxel(1), voxel(2)}] = p;
+      }
+    md_.recent_scans_.pop_front();
+  }
+  std::vector<Eigen::Vector3d> blind_points;
+  for (auto it = md_.blind_points_.begin(); it != md_.blind_points_.end();)
+  {
+    if (is_blind(it->second))
+      blind_points.push_back((it++)->second);
+    else
+      it = md_.blind_points_.erase(it);
   }
 
-  if (latest_cloud.points.size() == 0)
-    return;
+  /* rebuild the map around the current position */
+  slideMap(md_.camera_pos_);
+  std::fill(md_.occupancy_buffer_inflate_.begin(), md_.occupancy_buffer_inflate_.end(), 0);
+  for (int adr : md_.occupied_voxels_)
+    md_.occupancy_buffer_[adr] = mp_.clamp_min_log_ - mp_.unknown_flag_;
+  md_.occupied_voxels_.clear();
 
-  if (isnan(md_.camera_pos_(0)) || isnan(md_.camera_pos_(1)) || isnan(md_.camera_pos_(2)))
-    return;
-
-  this->resetBuffer(md_.camera_pos_ - mp_.local_update_range_,
-                    md_.camera_pos_ + mp_.local_update_range_);
-
-  pcl::PointXYZ pt;
-  Eigen::Vector3d p3d, p3d_inf;
-
-  int inf_step = ceil(mp_.obstacles_inflation_ / mp_.resolution_);
-  int inf_step_z = 1;
-
-  double max_x, max_y, max_z, min_x, min_y, min_z;
-
-  min_x = mp_.map_max_boundary_(0);
-  min_y = mp_.map_max_boundary_(1);
-  min_z = mp_.map_max_boundary_(2);
-
-  max_x = mp_.map_min_boundary_(0);
-  max_y = mp_.map_min_boundary_(1);
-  max_z = mp_.map_min_boundary_(2);
-
-  for (size_t i = 0; i < latest_cloud.points.size(); ++i)
-  {
-    pt = latest_cloud.points[i];
-    p3d(0) = pt.x, p3d(1) = pt.y, p3d(2) = pt.z;
-
-    /* point inside update range */
-    Eigen::Vector3d devi = p3d - md_.camera_pos_;
-    Eigen::Vector3i inf_pt;
-
-    if (fabs(devi(0)) < mp_.local_update_range_(0) && fabs(devi(1)) < mp_.local_update_range_(1) &&
-        fabs(devi(2)) < mp_.local_update_range_(2))
+  const int inf_step = ceil(mp_.obstacles_inflation_ / mp_.resolution_);
+  const int inf_step_z = ceil(mp_.obstacles_inflation_z_ / mp_.resolution_);
+  std::vector<const std::vector<Eigen::Vector3d> *> sources{&blind_points};
+  for (const auto &recent : md_.recent_scans_)
+    sources.push_back(&recent.second);
+  for (const auto *points : sources)
+    for (const auto &p : *points)
     {
+      Eigen::Vector3i id;
+      posToIndex(p, id);
+      if (!isInMap(id) || md_.occupancy_buffer_[toAddress(id)] > mp_.min_occupancy_log_)
+        continue;
+      md_.occupancy_buffer_[toAddress(id)] = mp_.clamp_max_log_;
+      md_.occupied_voxels_.push_back(toAddress(id));
 
-      /* inflate the point */
-      // 点云膨胀
       for (int x = -inf_step; x <= inf_step; ++x)
         for (int y = -inf_step; y <= inf_step; ++y)
+        {
+          if (x * x + y * y > inf_step * inf_step)
+            continue;
           for (int z = -inf_step_z; z <= inf_step_z; ++z)
           {
-
-            p3d_inf(0) = pt.x + x * mp_.resolution_;
-            p3d_inf(1) = pt.y + y * mp_.resolution_;
-            p3d_inf(2) = pt.z + z * mp_.resolution_;
-
-            max_x = max(max_x, p3d_inf(0));
-            max_y = max(max_y, p3d_inf(1));
-            max_z = max(max_z, p3d_inf(2));
-
-            min_x = min(min_x, p3d_inf(0));
-            min_y = min(min_y, p3d_inf(1));
-            min_z = min(min_z, p3d_inf(2));
-
-            posToIndex(p3d_inf, inf_pt);
-
-            if (!isInMap(inf_pt))
-              continue;
-
-            int idx_inf = toAddress(inf_pt);
-
-            md_.occupancy_buffer_inflate_[idx_inf] = 1;
+            const Eigen::Vector3i inf = id + Eigen::Vector3i(x, y, z);
+            if (isInMap(inf))
+              md_.occupancy_buffer_inflate_[toAddress(inf)] = 1;
           }
+        }
     }
-  }
 
-  min_x = min(min_x, md_.camera_pos_(0));
-  min_y = min(min_y, md_.camera_pos_(1));
-  min_z = min(min_z, md_.camera_pos_(2));
-
-  max_x = max(max_x, md_.camera_pos_(0));
-  max_y = max(max_y, md_.camera_pos_(1));
-  max_z = max(max_z, md_.camera_pos_(2));
-
-  max_z = max(max_z, mp_.ground_height_);
-
-  posToIndex(Eigen::Vector3d(max_x, max_y, max_z), md_.local_bound_max_);
-  posToIndex(Eigen::Vector3d(min_x, min_y, min_z), md_.local_bound_min_);
-
-  // 更新局部地图边界
-  boundIndex(md_.local_bound_min_);
-  boundIndex(md_.local_bound_max_);
+  md_.local_bound_min_ = Eigen::Vector3i::Zero();
+  md_.local_bound_max_ = mp_.map_voxel_num_ - Eigen::Vector3i::Ones();
 
   // add virtual ceiling to limit flight height
-  // 添加虚拟天花板控制飞行高度
-  if (mp_.virtual_ceil_height_ > -0.5) {
+  if (mp_.virtual_ceil_height_ > -0.5)
+  {
     int ceil_id = floor((mp_.virtual_ceil_height_ - mp_.map_origin_(2)) * mp_.resolution_inv_) - 1;
-    for (int x = md_.local_bound_min_(0); x <= md_.local_bound_max_(0); ++x)
-      for (int y = md_.local_bound_min_(1); y <= md_.local_bound_max_(1); ++y) {
-        md_.occupancy_buffer_inflate_[toAddress(x, y, ceil_id)] = 1;
-      }
+    if (ceil_id >= 0 && ceil_id < mp_.map_voxel_num_(2))
+      for (int x = 0; x < mp_.map_voxel_num_(0); ++x)
+        for (int y = 0; y < mp_.map_voxel_num_(1); ++y)
+          md_.occupancy_buffer_inflate_[toAddress(x, y, ceil_id)] = 1;
   }
+
+  md_.has_cloud_ = true;
 }
 
 void GridMap::publishMap()

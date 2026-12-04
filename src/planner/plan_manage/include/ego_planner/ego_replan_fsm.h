@@ -12,14 +12,15 @@
 #include <vector>
 #include "visualization_msgs/msg/marker.hpp"
 
-#include "bspline_opt/bspline_optimizer.h"
-#include "plan_env/grid_map.h"
-#include "traj_utils/msg/bspline.hpp"
-#include "traj_utils/msg/multi_bsplines.hpp"
+#include "ego_bspline_opt/bspline_optimizer.h"
+#include "ego_plan_env/grid_map.h"
+#include "ego_traj_utils/msg/bspline.hpp"
+#include "ego_traj_utils/msg/multi_bsplines.hpp"
+#include "geometry_msgs/msg/point_stamped.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
-#include "traj_utils/msg/data_disp.hpp"
+#include "ego_traj_utils/msg/data_disp.hpp"
 #include "ego_planner/planner_manager.h"
-#include "traj_utils/planning_visualization.h"
+#include "ego_traj_utils/planning_visualization.h"
 
 using std::vector;
 
@@ -51,8 +52,8 @@ namespace ego_planner
     /* planning utils */
     EGOPlannerManager::Ptr planner_manager_;
     PlanningVisualization::Ptr visualization_;
-    traj_utils::msg::DataDisp data_disp_;
-    traj_utils::msg::MultiBsplines multi_bspline_msgs_buf_;
+    ego_traj_utils::msg::DataDisp data_disp_;
+    ego_traj_utils::msg::MultiBsplines multi_bspline_msgs_buf_;
 
     /* parameters */
     int target_type_; // 1 mannual select, 2 hard code
@@ -84,18 +85,19 @@ namespace ego_planner
     rclcpp::Node::SharedPtr node_;
     rclcpp::TimerBase::SharedPtr exec_timer_, safety_timer_;
 
-    rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr waypoint_sub_;
+    rclcpp::Subscription<geometry_msgs::msg::PointStamped>::SharedPtr waypoint_sub_;
+    Eigen::Vector3d last_waypoint_{Eigen::Vector3d::Constant(1e9)};
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
-    rclcpp::Subscription<traj_utils::msg::MultiBsplines>::SharedPtr swarm_trajs_sub_;
-    rclcpp::Subscription<traj_utils::msg::Bspline>::SharedPtr broadcast_bspline_sub_;
+    rclcpp::Subscription<ego_traj_utils::msg::MultiBsplines>::SharedPtr swarm_trajs_sub_;
+    rclcpp::Subscription<ego_traj_utils::msg::Bspline>::SharedPtr broadcast_bspline_sub_;
     rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr trigger_sub_;
 
     // rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr replan_pub_;
     // rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr new_pub_;
-    rclcpp::Publisher<traj_utils::msg::Bspline>::SharedPtr bspline_pub_;
-    rclcpp::Publisher<traj_utils::msg::DataDisp>::SharedPtr data_disp_pub_;
-    rclcpp::Publisher<traj_utils::msg::MultiBsplines>::SharedPtr swarm_trajs_pub_;
-    rclcpp::Publisher<traj_utils::msg::Bspline>::SharedPtr broadcast_bspline_pub_;
+    rclcpp::Publisher<ego_traj_utils::msg::Bspline>::SharedPtr bspline_pub_;
+    rclcpp::Publisher<ego_traj_utils::msg::DataDisp>::SharedPtr data_disp_pub_;
+    rclcpp::Publisher<ego_traj_utils::msg::MultiBsplines>::SharedPtr swarm_trajs_pub_;
+    rclcpp::Publisher<ego_traj_utils::msg::Bspline>::SharedPtr broadcast_bspline_pub_;
 
     /* helper functions */
     bool callReboundReplan(bool flag_use_poly_init, bool flag_randomPolyTraj); // front-end and back-end method
@@ -111,15 +113,17 @@ namespace ego_planner
     void readGivenWps();
     void planNextWaypoint(const Eigen::Vector3d next_wp);
     void getLocalTarget();
+    bool findFreePoint(const Eigen::Vector3d &point, bool need_line_of_sight, Eigen::Vector3d &free_point);
+    void moveTargetOutOfObstacle();
 
     /* ROS functions */
     void execFSMCallback();
     void checkCollisionCallback();
-    void waypointCallback(const std::shared_ptr<const geometry_msgs::msg::PoseStamped> &msg);
+    void waypointCallback(const std::shared_ptr<const geometry_msgs::msg::PointStamped> &msg);
     void triggerCallback(const std::shared_ptr<const geometry_msgs::msg::PoseStamped> &msg);
     void odometryCallback(const std::shared_ptr<const nav_msgs::msg::Odometry> &msg);
-    void swarmTrajsCallback(const std::shared_ptr<const traj_utils::msg::MultiBsplines> &msg);
-    void BroadcastBsplineCallback(const std::shared_ptr<const traj_utils::msg::Bspline> &msg);
+    void swarmTrajsCallback(const std::shared_ptr<const ego_traj_utils::msg::MultiBsplines> &msg);
+    void BroadcastBsplineCallback(const std::shared_ptr<const ego_traj_utils::msg::Bspline> &msg);
 
     bool checkCollision();
     void publishSwarmTrajs(bool startup_pub);

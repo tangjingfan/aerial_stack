@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.8)
-project(bspline_opt)
+project(ego_bspline_opt)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,9 +19,9 @@ find_package(std_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(cv_bridge REQUIRED)
-find_package(plan_env REQUIRED)
-find_package(traj_utils REQUIRED)
-find_package(path_searching REQUIRED)
+find_package(ego_plan_env REQUIRED)
+find_package(ego_traj_utils REQUIRED)
+find_package(ego_path_searching REQUIRED)
 
 find_package(PCL REQUIRED)
 find_package(pcl_conversions REQUIRED)
@@ -48,21 +48,21 @@ include_directories(
 
 ament_export_include_directories(include)
 
-add_library( bspline_opt 
+add_library( ego_bspline_opt 
     src/uniform_bspline.cpp 
     src/bspline_optimizer.cpp 
     src/gradient_descent_optimizer.cpp
     )
 
-ament_target_dependencies(bspline_opt 
+ament_target_dependencies(ego_bspline_opt 
                           std_msgs visualization_msgs 
                           nav_msgs cv_bridge 
                           rclcpp Eigen3 
                           PCL pcl_conversions 
-                          plan_env traj_utils path_searching)
+                          ego_plan_env ego_traj_utils ego_path_searching)
 
 
-install(TARGETS bspline_opt
+install(TARGETS ego_bspline_opt
   DESTINATION lib
 )
 
@@ -70,6 +70,6 @@ install(DIRECTORY include/${PROJECT_NAME}/
   DESTINATION include/${PROJECT_NAME}
 )
 
-ament_export_libraries(bspline_opt)
+ament_export_libraries(ego_bspline_opt)
 
 ament_package()

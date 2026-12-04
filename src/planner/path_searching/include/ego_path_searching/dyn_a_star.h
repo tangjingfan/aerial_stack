@@ -4,7 +4,7 @@
 #include <iostream>
 #include <rclcpp/rclcpp.hpp>
 #include <Eigen/Eigen>
-#include <plan_env/grid_map.h>
+#include <ego_plan_env/grid_map.h>
 #include <queue>
 
 constexpr double inf = 1 >> 20;

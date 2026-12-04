@@ -77,10 +77,10 @@ namespace ego_planner
     if (planner_manager_->pp_.drone_id >= 1)
     {
       string sub_topic_name = string("/drone_") + std::to_string(planner_manager_->pp_.drone_id - 1) + string("_planning/swarm_trajs");
-      swarm_trajs_sub_ = node_->create_subscription<traj_utils::msg::MultiBsplines>(
+      swarm_trajs_sub_ = node_->create_subscription<ego_traj_utils::msg::MultiBsplines>(
           sub_topic_name,
           10,
-          [this](const std::shared_ptr<const traj_utils::msg::MultiBsplines> &msg)
+          [this](const std::shared_ptr<const ego_traj_utils::msg::MultiBsplines> &msg)
           {
             this->swarmTrajsCallback(msg);
           });
@@ -98,26 +98,26 @@ namespace ego_planner
       pub_topic_name = string("/drone_") + std::to_string(planner_manager_->pp_.drone_id) + string("_planning/swarm_trajs");
     }
     
-    swarm_trajs_pub_ = node_->create_publisher<traj_utils::msg::MultiBsplines>(pub_topic_name, 10);
+    swarm_trajs_pub_ = node_->create_publisher<ego_traj_utils::msg::MultiBsplines>(pub_topic_name, 10);
 
-    broadcast_bspline_pub_ = node_->create_publisher<traj_utils::msg::Bspline>("planning/broadcast_bspline_from_planner", 10);
-    broadcast_bspline_sub_ = node_->create_subscription<traj_utils::msg::Bspline>(
+    broadcast_bspline_pub_ = node_->create_publisher<ego_traj_utils::msg::Bspline>("planning/broadcast_bspline_from_planner", 10);
+    broadcast_bspline_sub_ = node_->create_subscription<ego_traj_utils::msg::Bspline>(
         "planning/broadcast_bspline_to_planner",
         100,
-        [this](const std::shared_ptr<const traj_utils::msg::Bspline> &msg)
+        [this](const std::shared_ptr<const ego_traj_utils::msg::Bspline> &msg)
         {
           this->BroadcastBsplineCallback(msg);
         });
 
-    bspline_pub_ = node_->create_publisher<traj_utils::msg::Bspline>("planning/bspline", 10);
-    data_disp_pub_ = node_->create_publisher<traj_utils::msg::DataDisp>("planning/data_display", 100);
+    bspline_pub_ = node_->create_publisher<ego_traj_utils::msg::Bspline>("planning/bspline", 10);
+    data_disp_pub_ = node_->create_publisher<ego_traj_utils::msg::DataDisp>("planning/data_display", 100);
 
     if (target_type_ == TARGET_TYPE::MANUAL_TARGET)
     {
-      waypoint_sub_ = node_->create_subscription<geometry_msgs::msg::PoseStamped>(
-          "/move_base_simple/goal",
-          1,
-          [this](const std::shared_ptr<const geometry_msgs::msg::PoseStamped> &msg)
+      waypoint_sub_ = node_->create_subscription<geometry_msgs::msg::PointStamped>(
+          "way_point",
+          5,
+          [this](const std::shared_ptr<const geometry_msgs::msg::PointStamped> &msg)
           {
             this->waypointCallback(msg);
           });
@@ -207,15 +207,9 @@ namespace ego_planner
       /*** FSM状态转换 ***/
       if (exec_state_ == WAIT_TARGET)
         changeFSMExecState(GEN_NEW_TRAJ, "TRIG");
-      else
-      {
-        while (exec_state_ != EXEC_TRAJ)
-        {
-          rclcpp::spin_some(node_);
-          std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
+      else if (exec_state_ == EXEC_TRAJ)
         changeFSMExecState(REPLAN_TRAJ, "TRIG");
-      }
+      // the other states plan on their next cycle anyway, and then use the new target
 
       visualization_->displayGlobalPathList(gloabl_traj, 0.1, 0);
     }
@@ -232,16 +226,22 @@ namespace ego_planner
     init_pt_ = odom_pos_;
   }
 
-  void EGOReplanFSM::waypointCallback(const std::shared_ptr<const geometry_msgs::msg::PoseStamped> &msg)
+  void EGOReplanFSM::waypointCallback(const std::shared_ptr<const geometry_msgs::msg::PointStamped> &msg)
   {
-    if (msg->pose.position.z < -0.1)
+    if (!have_odom_ || !planner_manager_->grid_map_->hasCloud())
+    {
+      RCLCPP_WARN(node_->get_logger(), "Ignore waypoint before receiving odometry and a point cloud");
       return;
+    }
 
-    cout << "Triggered!" << endl;
+    const Eigen::Vector3d end_wp(msg->point.x, msg->point.y, msg->point.z);
+
+    // waypoints may be sent repeatedly, only react to new ones
+    if (!end_wp.allFinite() || (end_wp - last_waypoint_).norm() < 0.05)
+      return;
+    last_waypoint_ = end_wp;
 
     init_pt_ = odom_pos_;
-
-    Eigen::Vector3d end_wp(msg->pose.position.x, msg->pose.position.y, 1.0);
 
     planNextWaypoint(end_wp);
   }
@@ -263,10 +263,13 @@ namespace ego_planner
     odom_orient_.y() = msg->pose.pose.orientation.y;
     odom_orient_.z() = msg->pose.pose.orientation.z;
 
+    // the twist of an odometry message is in the body frame, the planner works in the map frame
+    odom_vel_ = odom_orient_.normalized() * odom_vel_;
+
     have_odom_ = true;
   }
 
-  void EGOReplanFSM::BroadcastBsplineCallback(const std::shared_ptr<const traj_utils::msg::Bspline> &msg)
+  void EGOReplanFSM::BroadcastBsplineCallback(const std::shared_ptr<const ego_traj_utils::msg::Bspline> &msg)
   {
     size_t id = msg->drone_id;
     if ((int)id == planner_manager_->pp_.drone_id)
@@ -352,7 +355,7 @@ namespace ego_planner
     }
   }
 
-  void EGOReplanFSM::swarmTrajsCallback(const std::shared_ptr<const traj_utils::msg::MultiBsplines> &msg)
+  void EGOReplanFSM::swarmTrajsCallback(const std::shared_ptr<const ego_traj_utils::msg::MultiBsplines> &msg)
   {
 
     multi_bspline_msgs_buf_.traj.clear();
@@ -796,7 +799,7 @@ namespace ego_planner
 
       auto info = &planner_manager_->local_data_;
 
-      traj_utils::msg::Bspline bspline;
+      ego_traj_utils::msg::Bspline bspline;
       bspline.order = 3;
       bspline.start_time = info->start_time_;
       bspline.traj_id = info->traj_id_;
@@ -836,7 +839,7 @@ namespace ego_planner
   {
     auto info = &planner_manager_->local_data_;
 
-    traj_utils::msg::Bspline bspline;
+    ego_traj_utils::msg::Bspline bspline;
     bspline.order = 3;
     bspline.start_time = info->start_time_;
     bspline.drone_id = planner_manager_->pp_.drone_id;
@@ -892,7 +895,7 @@ namespace ego_planner
     auto info = &planner_manager_->local_data_;
 
     /* publish traj */
-    traj_utils::msg::Bspline bspline;
+    ego_traj_utils::msg::Bspline bspline;
     bspline.order = 3;
     bspline.start_time = info->start_time_;
     bspline.traj_id = info->traj_id_;
@@ -920,8 +923,74 @@ namespace ego_planner
     return true;
   }
 
+  bool EGOReplanFSM::findFreePoint(const Eigen::Vector3d &point, bool need_line_of_sight, Eigen::Vector3d &free_point)
+  {
+    constexpr double STEP = 0.2, MAX_RADIUS = 3.0, MARGIN = 0.2;
+    constexpr int DIRECTIONS = 100;
+    auto map = planner_manager_->grid_map_;
+
+    const auto is_free = [&](const Eigen::Vector3d &p)
+    {
+      for (int axis = 0; axis < 3; ++axis)
+        for (double offset : {-MARGIN, 0.0, MARGIN})
+          if (map->getInflateOccupancy(p + offset * Eigen::Vector3d::Unit(axis)) != 0)
+            return false;
+      return true;
+    };
+    const auto is_visible = [&](const Eigen::Vector3d &p)
+    {
+      const int steps = ceil((p - start_pt_).norm() / 0.1);
+      for (int i = 1; i < steps; ++i)
+        if (map->getInflateOccupancy(start_pt_ + (p - start_pt_) * i / steps) != 0)
+          return false;
+      return true;
+    };
+
+    for (double radius = STEP; radius <= MAX_RADIUS; radius += STEP)
+    {
+      double best = 1e9;
+      for (int i = 0; i < DIRECTIONS; ++i) // evenly distributed on a sphere
+      {
+        const double z = 1.0 - (2.0 * i + 1.0) / DIRECTIONS, angle = 2.399963 * i;
+        const double xy = sqrt(1.0 - z * z);
+        const Eigen::Vector3d p = point + radius * Eigen::Vector3d(xy * cos(angle), xy * sin(angle), z);
+        const double distance = (p - start_pt_).norm();
+        if (distance < best && is_free(p) && (!need_line_of_sight || is_visible(p)))
+        {
+          best = distance;
+          free_point = p;
+        }
+      }
+      if (best < 1e9)
+        return true;
+    }
+    return false;
+  }
+
+  void EGOReplanFSM::moveTargetOutOfObstacle()
+  {
+    if (planner_manager_->grid_map_->getInflateOccupancy(end_pt_) != 1) // free, or not in the map yet
+      return;
+
+    // prefer a point in sight: a free voxel behind a surface may be the unseen inside of an obstacle
+    Eigen::Vector3d free_point;
+    if (!findFreePoint(end_pt_, true, free_point) && !findFreePoint(end_pt_, false, free_point))
+    {
+      RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000, "Target is in an obstacle, no free point nearby");
+      return;
+    }
+    if (planner_manager_->planGlobalTraj(start_pt_, start_vel_, Eigen::Vector3d::Zero(), free_point, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()))
+    {
+      RCLCPP_WARN(node_->get_logger(), "Target (%.2f, %.2f, %.2f) is in an obstacle, use (%.2f, %.2f, %.2f)",
+                  end_pt_(0), end_pt_(1), end_pt_(2), free_point(0), free_point(1), free_point(2));
+      end_pt_ = free_point;
+    }
+  }
+
   void EGOReplanFSM::getLocalTarget()
   {
+    moveTargetOutOfObstacle();
+
     double t;
 
     double t_step = planning_horizen_ / 20 / planner_manager_->pp_.max_vel_;
@@ -974,6 +1043,16 @@ namespace ego_planner
     else
     {
       local_target_vel_ = planner_manager_->global_data_.getVelocity(t);
+    }
+
+    // the straight line to the goal may end in an obstacle at the planning horizon
+    Eigen::Vector3d free_point;
+    if ((local_target_pt_ - end_pt_).norm() > 1e-3 &&
+        planner_manager_->grid_map_->getInflateOccupancy(local_target_pt_) == 1 &&
+        findFreePoint(local_target_pt_, false, free_point))
+    {
+      local_target_pt_ = free_point;
+      local_target_vel_.setZero();
     }
   }
 

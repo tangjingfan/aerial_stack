@@ -2,13 +2,13 @@
 #define _BSPLINE_OPTIMIZER_H_
 
 #include <Eigen/Eigen>
-#include <path_searching/dyn_a_star.h>
-#include <bspline_opt/uniform_bspline.h>
-#include <plan_env/grid_map.h>
-#include <plan_env/obj_predictor.h>
+#include <ego_path_searching/dyn_a_star.h>
+#include <ego_bspline_opt/uniform_bspline.h>
+#include <ego_plan_env/grid_map.h>
+#include <ego_plan_env/obj_predictor.h>
 #include <rclcpp/rclcpp.hpp>
-#include "bspline_opt/lbfgs.hpp"
-#include <traj_utils/plan_container.hpp>
+#include "ego_bspline_opt/lbfgs.hpp"
+#include <ego_traj_utils/plan_container.hpp>
 
 // Gradient and elasitc band optimization
 

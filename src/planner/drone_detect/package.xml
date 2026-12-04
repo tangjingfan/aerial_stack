@@ -15,8 +15,8 @@
   <depend>geometry_msgs</depend>
   <depend>std_srvs</depend>
   <depend>cv_bridge</depend>
-  <depend>Eigen3</depend>
-  <depend>OpenCV</depend>
+  <depend>eigen</depend>
+  <depend>libopencv-dev</depend>
   <depend>Boost</depend>
   <depend>message_filters</depend>
 

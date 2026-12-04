@@ -21,7 +21,7 @@
  * along with Fast-Planner. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <plan_env/obj_predictor.h>
+#include <ego_plan_env/obj_predictor.h>
 #include <string>
 
 namespace fast_planner

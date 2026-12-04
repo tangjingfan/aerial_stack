@@ -5,8 +5,8 @@
 #include <vector>
 #include <rclcpp/rclcpp.hpp>
 
-#include <bspline_opt/uniform_bspline.h>
-#include <traj_utils/polynomial_traj.h>
+#include <ego_bspline_opt/uniform_bspline.h>
+#include <ego_traj_utils/polynomial_traj.h>
 
 using std::vector;
 

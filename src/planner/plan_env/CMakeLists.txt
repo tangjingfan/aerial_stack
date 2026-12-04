@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.8)
-project(plan_env)
+project(ego_plan_env)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,15 +52,15 @@ link_directories(${PCL_LIBRARY_DIRS})
 
 ament_export_include_directories(include)
 
-add_library( plan_env SHARED
+add_library( ego_plan_env SHARED
     src/grid_map.cpp 
     src/raycast.cpp
     src/obj_predictor.cpp 
     )
 
-ament_target_dependencies(plan_env std_msgs visualization_msgs geometry_msgs nav_msgs rclcpp Eigen3 PCL cv_bridge message_filters pcl_conversions)
+ament_target_dependencies(ego_plan_env std_msgs visualization_msgs geometry_msgs nav_msgs rclcpp Eigen3 PCL cv_bridge message_filters pcl_conversions)
 
-target_link_libraries( plan_env 
+target_link_libraries( ego_plan_env 
   ${PCL_LIBRARIES}
   ${OpenCV_LIBS}
 )  
@@ -70,7 +70,7 @@ add_executable(obj_generator
 )
 ament_target_dependencies(obj_generator std_msgs visualization_msgs geometry_msgs nav_msgs rclcpp Eigen3 PCL cv_bridge message_filters pcl_conversions)
 
-install(TARGETS plan_env
+install(TARGETS ego_plan_env
         DESTINATION lib
 )
 
@@ -82,6 +82,6 @@ install(DIRECTORY include/${PROJECT_NAME}/
   DESTINATION include/${PROJECT_NAME}
 )
 
-ament_export_libraries(plan_env)
+ament_export_libraries(ego_plan_env)
 
 ament_package()

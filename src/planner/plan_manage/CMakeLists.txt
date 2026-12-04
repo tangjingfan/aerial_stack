@@ -15,13 +15,12 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
-find_package(quadrotor_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
-find_package(plan_env REQUIRED)
-find_package(path_searching REQUIRED)
-find_package(bspline_opt REQUIRED)
-find_package(traj_utils REQUIRED COMPONENTS traj_utils_lib)
+find_package(ego_plan_env REQUIRED)
+find_package(ego_path_searching REQUIRED)
+find_package(ego_bspline_opt REQUIRED)
+find_package(ego_traj_utils REQUIRED COMPONENTS ego_traj_utils_lib)
 find_package(cv_bridge REQUIRED)
 
 find_package(Eigen3 REQUIRED)
@@ -54,41 +53,38 @@ add_executable(ego_planner_node
 )
 
 # target_link_libraries(ego_planner_node
-#   traj_utils_lib
+#   ego_traj_utils_lib
 # )
 
 ament_target_dependencies(ego_planner_node 
                           rclcpp nav_msgs visualization_msgs 
-                          geometry_msgs quadrotor_msgs 
-                          plan_env path_searching 
-                          bspline_opt traj_utils 
+                          geometry_msgs 
+                          ego_plan_env ego_path_searching 
+                          ego_bspline_opt ego_traj_utils 
                           cv_bridge pcl_conversions )
 
-find_library(TRAJ_UTILS_LIB traj_utils_lib PATHS ${traj_utils_LIBRARY_DIRS})
+find_library(TRAJ_UTILS_LIB ego_traj_utils_lib PATHS ${ego_traj_utils_LIBRARY_DIRS})
 
 target_link_libraries(ego_planner_node
     ${TRAJ_UTILS_LIB}
 )
 
-add_executable(traj_server src/traj_server.cpp)
+add_executable(cmd_vel_controller src/cmd_vel_controller.cpp)
 
-ament_target_dependencies(traj_server 
-                          rclcpp nav_msgs 
-                          visualization_msgs geometry_msgs 
-                          quadrotor_msgs plan_env 
-                          path_searching bspline_opt 
-                          traj_utils cv_bridge pcl_conversions)
+ament_target_dependencies(cmd_vel_controller
+                          rclcpp nav_msgs geometry_msgs
+                          ego_bspline_opt ego_traj_utils)
 
 # Install targets
 install(
-  TARGETS ego_planner_node traj_server
+  TARGETS ego_planner_node cmd_vel_controller
   DESTINATION lib/${PROJECT_NAME}
 )
 
 # 安装 launch 文件
 install(
-  DIRECTORY launch/
-  DESTINATION share/${PROJECT_NAME}/launch
+  DIRECTORY launch config
+  DESTINATION share/${PROJECT_NAME}
 )
 
 ament_package()

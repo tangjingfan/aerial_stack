@@ -1,4 +1,4 @@
-#include "bspline_opt/uniform_bspline.h"
+#include "ego_bspline_opt/uniform_bspline.h"
 
 namespace ego_planner
 {

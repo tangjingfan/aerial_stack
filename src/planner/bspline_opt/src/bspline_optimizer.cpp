@@ -1,5 +1,5 @@
-#include "bspline_opt/bspline_optimizer.h"
-#include "bspline_opt/gradient_descent_optimizer.h"
+#include "ego_bspline_opt/bspline_optimizer.h"
+#include "ego_bspline_opt/gradient_descent_optimizer.h"
 // using namespace std;
 
 namespace ego_planner

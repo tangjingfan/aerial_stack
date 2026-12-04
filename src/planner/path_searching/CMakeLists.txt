@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.8)
-project(path_searching)
+project(ego_path_searching)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,7 +19,7 @@ find_package(rclpy REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
-find_package(plan_env REQUIRED)
+find_package(ego_plan_env REQUIRED)
 find_package(cv_bridge REQUIRED)
 
 find_package(Eigen3 REQUIRED)
@@ -47,13 +47,13 @@ include_directories(
 
 ament_export_include_directories(include)
 
-add_library( path_searching SHARED
+add_library( ego_path_searching SHARED
     src/dyn_a_star.cpp
 )
 
-ament_target_dependencies(path_searching plan_env std_msgs visualization_msgs nav_msgs rclcpp Eigen3 PCL pcl_conversions cv_bridge )
+ament_target_dependencies(ego_path_searching ego_plan_env std_msgs visualization_msgs nav_msgs rclcpp Eigen3 PCL pcl_conversions cv_bridge )
 
-install(TARGETS path_searching
+install(TARGETS ego_path_searching
         DESTINATION lib
 )
 
@@ -61,6 +61,6 @@ install(DIRECTORY include/${PROJECT_NAME}/
   DESTINATION include/${PROJECT_NAME}
 )
 
-ament_export_libraries(path_searching)
+ament_export_libraries(ego_path_searching)
 
 ament_package()

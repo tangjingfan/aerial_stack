@@ -3,9 +3,9 @@
 
 #include <Eigen/Eigen>
 #include <algorithm>
-// #include <bspline_opt/uniform_bspline.h>
+// #include <ego_bspline_opt/uniform_bspline.h>
 #include <iostream>
-// #include <bspline_opt/polynomial_traj.h>
+// #include <ego_bspline_opt/polynomial_traj.h>
 #include <rclcpp/rclcpp.hpp>
 #include <vector>
 #include <visualization_msgs/msg/marker.hpp>

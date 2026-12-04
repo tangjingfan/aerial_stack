@@ -3,14 +3,14 @@
 
 #include <stdlib.h>
 
-#include <bspline_opt/bspline_optimizer.h>
-#include <bspline_opt/uniform_bspline.h>
-#include <traj_utils/msg/data_disp.hpp>
-#include <plan_env/grid_map.h>
-#include <plan_env/obj_predictor.h>
-#include <traj_utils/plan_container.hpp>
+#include <ego_bspline_opt/bspline_optimizer.h>
+#include <ego_bspline_opt/uniform_bspline.h>
+#include <ego_traj_utils/msg/data_disp.hpp>
+#include <ego_plan_env/grid_map.h>
+#include <ego_plan_env/obj_predictor.h>
+#include <ego_traj_utils/plan_container.hpp>
 #include <rclcpp/rclcpp.hpp>
-#include <traj_utils/planning_visualization.h>
+#include <ego_traj_utils/planning_visualization.h>
 
 namespace ego_planner
 {

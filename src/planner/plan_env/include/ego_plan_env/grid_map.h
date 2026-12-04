@@ -5,6 +5,9 @@
 #include <Eigen/StdVector>
 #include <cv_bridge/cv_bridge.h>
 #include <geometry_msgs/msg/pose_stamped.hpp>
+#include <array>
+#include <deque>
+#include <map>
 #include <iostream>
 #include <random>
 #include <nav_msgs/msg/odometry.hpp>
@@ -22,7 +25,7 @@
 #include <message_filters/sync_policies/exact_time.h>
 #include <message_filters/time_synchronizer.h>
 
-#include <plan_env/raycast.h>
+#include <ego_plan_env/raycast.h>
 
 #define logit(x) (log((x) / (1 - (x))))
 
@@ -50,6 +53,7 @@ struct MappingParameters
 {
 
   /* map properties */
+  double obstacles_inflation_z_, cloud_decay_time_, cloud_min_range_, cloud_blind_range_;
   Eigen::Vector3d map_origin_, map_size_;
   Eigen::Vector3d map_min_boundary_, map_max_boundary_; // map range in pos
   Eigen::Vector3i map_voxel_num_;                       // map range in index
@@ -94,6 +98,12 @@ struct MappingParameters
 struct MappingData
 {
   // main map data, occupancy of each voxel and Euclidean distance
+
+  // scans of the last cloud_decay_time_ seconds, and the voxels they currently occupy
+  std::deque<std::pair<double, std::vector<Eigen::Vector3d>>> recent_scans_;
+  std::vector<int> occupied_voxels_;
+  // older points too close to the drone for the lidar to see them again, one per voxel
+  std::map<std::array<int, 3>, Eigen::Vector3d> blind_points_;
 
   std::vector<double> occupancy_buffer_;
   std::vector<char> occupancy_buffer_inflate_;
@@ -158,6 +168,8 @@ public:
   };
 
   // occupancy map management
+  bool hasCloud() const { return md_.has_cloud_ && md_.has_odom_; }
+  void slideMap(const Eigen::Vector3d &center);
   void resetBuffer();
   void resetBuffer(Eigen::Vector3d min, Eigen::Vector3d max);
 
