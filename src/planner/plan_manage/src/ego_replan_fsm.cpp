@@ -267,6 +267,13 @@ namespace ego_planner
     odom_vel_ = odom_orient_.normalized() * odom_vel_;
 
     have_odom_ = true;
+
+    if (!escaping_ && (flown_.empty() || (odom_pos_ - flown_.back()).norm() > 0.2))
+    {
+      flown_.push_back(odom_pos_);
+      if (flown_.size() > 200)
+        flown_.erase(flown_.begin());
+    }
   }
 
   void EGOReplanFSM::BroadcastBsplineCallback(const std::shared_ptr<const ego_traj_utils::msg::Bspline> &msg)
@@ -543,6 +550,7 @@ namespace ego_planner
       }
       else
       {
+        escape();
         changeFSMExecState(GEN_NEW_TRAJ, "FSM");
       }
       break;
@@ -558,6 +566,7 @@ namespace ego_planner
       }
       else
       {
+        escape();
         changeFSMExecState(REPLAN_TRAJ, "FSM");
       }
 
@@ -596,6 +605,9 @@ namespace ego_planner
           }
 
           changeFSMExecState(WAIT_TARGET, "FSM");
+          // Some trajectories end too early. The same waypoint is not accepted again, so go on here.
+          if (target_type_ != TARGET_TYPE::PRESET_TARGET && (end_pt_ - odom_pos_).norm() > 0.3)
+            planNextWaypoint(end_pt_);
           goto force_return;
         }
         else if ((end_pt_ - pos).norm() > no_replan_thresh_ && t_cur > replan_thresh_)
@@ -796,6 +808,8 @@ namespace ego_planner
 
     if (plan_and_refine_success)
     {
+      failures_ = 0;
+      escaping_ = false;
 
       auto info = &planner_manager_->local_data_;
 
@@ -985,6 +999,20 @@ namespace ego_planner
                   end_pt_(0), end_pt_(1), end_pt_(2), free_point(0), free_point(1), free_point(2));
       end_pt_ = free_point;
     }
+  }
+
+  // Close to obstacles there may be no trajectory at all. Go back a bit on the way that the drone came,
+  // and further back if that does not help.
+  void EGOReplanFSM::escape()
+  {
+    if (++failures_ < 150 || flown_.size() < 2) // called at 100 Hz at most
+      return;
+    flown_.resize(std::max<int>(1, (int)flown_.size() - 5));
+    const Eigen::Vector3d back = flown_.back();
+    RCLCPP_WARN(node_->get_logger(), "No trajectory found, go back to (%.2f, %.2f, %.2f)", back(0), back(1), back(2));
+    callEmergencyStop(back);
+    escaping_ = true;
+    failures_ = 0;
   }
 
   void EGOReplanFSM::getLocalTarget()

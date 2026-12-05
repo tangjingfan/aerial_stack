@@ -155,6 +155,12 @@ namespace ego_planner
           }
         }
         t -= ts;
+        if (segment_point.empty()) // The previous trajectory is over
+        {
+          flag_force_polynomial = true;
+          flag_regenerate = true;
+          continue;
+        }
 
         double poly_time = (local_data_.position_traj_.evaluateDeBoorT(t) - local_target_pt).norm() / pp_.max_vel_ * 2;
         if (poly_time > ts)
@@ -178,6 +184,13 @@ namespace ego_planner
               return false;
             }
           }
+        }
+
+        if (!(pseudo_arc_length.back() > 0.1)) // Too short to sample, such as after an emergency stop
+        {
+          flag_force_polynomial = true;
+          flag_regenerate = true;
+          continue;
         }
 
         double sample_length = 0;

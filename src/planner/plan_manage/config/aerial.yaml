@@ -1,4 +1,5 @@
-ego_planner_node:
+# /**/: in any namespace
+/**/ego_planner_node:
   ros__parameters:
     fsm/flight_type: 1  # 1: follow /way_point
     fsm/thresh_replan_time: 1.0
@@ -72,7 +73,7 @@ ego_planner_node:
     prediction/lambda: 1.0
     prediction/predict_rate: 1.0
 
-cmd_vel_controller:
+/**/cmd_vel_controller:
   ros__parameters:
     time_forward: 1.0
     kp_pos: 1.5

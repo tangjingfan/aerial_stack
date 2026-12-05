@@ -115,6 +115,10 @@ namespace ego_planner
     void getLocalTarget();
     bool findFreePoint(const Eigen::Vector3d &point, bool need_line_of_sight, Eigen::Vector3d &free_point);
     void moveTargetOutOfObstacle();
+    void escape();
+    std::vector<Eigen::Vector3d> flown_; // positions behind the drone, 0.2 m apart
+    bool escaping_{false};
+    int failures_{0}; // since the last trajectory, or the last escape
 
     /* ROS functions */
     void execFSMCallback();

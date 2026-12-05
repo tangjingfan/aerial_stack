@@ -1,8 +1,10 @@
 """Aerial navigation stack: planner and velocity controller, same interface as the ground stack.
 
-in:  /state_estimation (nav_msgs/Odometry), /registered_scan (PointCloud2, map frame),
-     /way_point (geometry_msgs/PointStamped)
-out: /cmd_vel (geometry_msgs/TwistStamped)
+in:  state_estimation (nav_msgs/Odometry), registered_scan (PointCloud2, map frame),
+     way_point (geometry_msgs/PointStamped)
+out: cmd_vel (geometry_msgs/TwistStamped)
+
+The names are relative, so that the stack can be started in a namespace.
 
 min_z and max_z limit the flight height, for example to one floor of a building.
 """
@@ -31,10 +33,9 @@ def generate_launch_description():
             output="screen",
             parameters=[config, limits],
             remappings=[
-                ("odom_world", "/state_estimation"),
-                ("grid_map/odom", "/state_estimation"),
-                ("grid_map/cloud", "/registered_scan"),
-                ("way_point", "/way_point"),
+                ("odom_world", "state_estimation"),
+                ("grid_map/odom", "state_estimation"),
+                ("grid_map/cloud", "registered_scan"),
             ],
         ),
         Node(
@@ -43,6 +44,5 @@ def generate_launch_description():
             name="cmd_vel_controller",
             output="screen",
             parameters=[config],
-            remappings=[("state_estimation", "/state_estimation"), ("cmd_vel", "/cmd_vel")],
         ),
     ])
